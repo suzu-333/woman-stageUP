@@ -1,0 +1,296 @@
+import React, { useState, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, onAuthStateChanged, signInAnonymously, signInWithCustomToken } from 'firebase/auth';
+import { getFirestore, collection, addDoc, onSnapshot, query, serverTimestamp } from 'firebase/firestore';
+import { Sparkles, Plus, LayoutGrid, Users, Award, Heart, MessageCircle, Zap, Smile, Cloud, ArrowRight, CheckCircle2 } from 'lucide-react';
+
+// --- Firebase Configuration ---
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'kumo-choice-app';
+
+// --- Card Definitions (Design Focused) ---
+const AVAILABLE_CARDS = [
+  { id: 'husband', title: '旦那さんに相談できた', icon: <MessageCircle className="text-[#E91E63]" size={28} />, color: 'from-[#FFF5F7] to-[#FFE4E9]', border: 'border-pink-100', accent: 'text-pink-600', description: '対等なパートナーシップへの大きな一歩' },
+  { id: 'try', title: 'とりあえずやってみた！', icon: <Zap className="text-[#FFC107]" size={28} />, color: 'from-[#FFFBEB] to-[#FEF3C7]', border: 'border-amber-100', accent: 'text-amber-600', description: '完璧主義を脱ぎ捨てた、軽やかな挑戦' },
+  { id: 'time', title: '自分の時間を作った', icon: <Heart className="text-[#F44336]" size={28} />, color: 'from-[#FEF2F2] to-[#FEE2E2]', border: 'border-red-100', accent: 'text-red-600', description: '私を世界で一番大切にする贅沢な選択' },
+  { id: 'no', title: '「NO」と言えた', icon: <Award className="text-[#2196F3]" size={28} />, color: 'from-[#EFF6FF] to-[#DBEAFE]', border: 'border-blue-100', accent: 'text-blue-600', description: '心地よい境界線。凛とした私の証明' },
+  { id: 'invest', title: '未来に投資した', icon: <Sparkles className="text-[#9C27B0]" size={28} />, color: 'from-[#FAF5FF] to-[#F3E8FF]', border: 'border-purple-100', accent: 'text-purple-600', description: 'もっと遠くの景色を見に行くための覚悟' },
+  { id: 'praise', title: '自分を褒めちぎった', icon: <Smile className="text-[#4CAF50]" size={28} />, color: 'from-[#F0FDF4] to-[#DCFCE7]', border: 'border-green-100', accent: 'text-green-600', description: '今日まで頑張った私への最高のギフト' },
+];
+
+const App = () => {
+  const [user, setUser] = useState(null);
+  const [myCards, setMyCards] = useState([]);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [celebration, setCelebration] = useState(null);
+
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) { console.error("Auth error:", err); }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, (u) => {
+      setUser(u);
+      setLoading(false);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const cardsRef = collection(db, 'artifacts', appId, 'users', user.uid, 'achievements');
+    const unsubscribe = onSnapshot(query(cardsRef), (snapshot) => {
+      const docs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      const sorted = docs.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      setMyCards(sorted);
+    }, (err) => { console.error("Firestore error:", err); });
+    return () => unsubscribe();
+  }, [user]);
+
+  const addAchievement = async (cardType) => {
+    if (!user) return;
+    try {
+      const cardsRef = collection(db, 'artifacts', appId, 'users', user.uid, 'achievements');
+      await addDoc(cardsRef, {
+        cardId: cardType.id,
+        title: cardType.title,
+        createdAt: serverTimestamp(),
+      });
+      setIsModalOpen(false);
+      setCelebration(cardType);
+      setTimeout(() => setCelebration(null), 3500);
+    } catch (err) { console.error("Add achievement error:", err); }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-[#FDFCFB]">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-16 h-16 bg-gradient-to-tr from-[#D4D9E2] to-[#FDFCFB] rounded-full animate-pulse flex items-center justify-center">
+            <Cloud className="text-slate-300" size={32} />
+          </div>
+          <p className="text-xs font-medium text-slate-400 tracking-[0.2em]">KUMO CHOICE IS LOADING</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FDFCFB] text-slate-800 font-sans pb-32">
+      {/* Premium Header */}
+      <header className="p-8 pb-4 flex justify-between items-start sticky top-0 z-10 bg-[#FDFCFB]/90 backdrop-blur-md">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-light tracking-widest text-[#4A4A4A]">Kumo Choice</h1>
+            <div className="w-1.5 h-1.5 bg-orange-300 rounded-full animate-pulse" />
+          </div>
+          <p className="text-[10px] text-slate-400 font-medium uppercase tracking-[0.3em]">Design your freedom</p>
+        </div>
+        <div className="flex items-center gap-4">
+          <div className="text-right hidden sm:block">
+            <p className="text-[10px] font-bold text-slate-300 tracking-tighter">AUTHENTICATED</p>
+            <p className="text-[10px] text-slate-400 truncate w-20">{user?.uid}</p>
+          </div>
+          <div className="w-12 h-12 p-[2px] bg-gradient-to-br from-orange-100 to-sky-100 rounded-full shadow-inner">
+            <div className="w-full h-full rounded-full bg-white overflow-hidden border-2 border-white">
+              <img src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${user?.uid}&backgroundColor=fdfcfb`} alt="avatar" />
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-2xl mx-auto px-6">
+        {/* Vision Section */}
+        <section className="mt-8 mb-16 space-y-6">
+          <div className="space-y-2">
+            <h2 className="text-4xl font-extrabold text-[#2D3436] leading-tight">
+              積み上げた<br />
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-slate-800 via-slate-600 to-slate-400">「できた！」の数だけ、</span><br />
+              明日は軽やかになる。
+            </h2>
+          </div>
+          
+          <div className="flex items-center gap-8 py-6 px-8 bg-white border border-slate-50 shadow-[0_20px_50px_rgba(0,0,0,0.03)] rounded-[32px]">
+            <div className="flex-1">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Current Collection</p>
+              <p className="text-3xl font-black text-slate-900">{myCards.length} <span className="text-sm font-medium text-slate-400">CARDS</span></p>
+            </div>
+            <div className="w-px h-12 bg-slate-100" />
+            <div className="flex-1">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">2026 Party Goal</p>
+              <div className="flex items-center gap-2">
+                <p className="text-3xl font-black text-slate-900">100</p>
+                <div className="flex -space-x-2">
+                   {[1,2,3].map(i => (
+                     <div key={i} className="w-5 h-5 rounded-full border-2 border-white bg-slate-100 overflow-hidden">
+                        <img src={`https://api.dicebear.com/7.x/micah/svg?seed=${i}`} alt="user" />
+                     </div>
+                   ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* The Card Gallery */}
+        <section className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+          {myCards.length === 0 ? (
+            <div className="col-span-full py-24 text-center rounded-[40px] bg-gradient-to-b from-white to-[#FDFCFB] border border-slate-50 border-dashed">
+              <div className="w-16 h-16 bg-white rounded-3xl shadow-sm flex items-center justify-center mx-auto mb-6 text-slate-200">
+                <Sparkles size={32} />
+              </div>
+              <p className="text-slate-400 text-sm font-medium tracking-wide">
+                最初の「できた！」を<br />コレクションしましょう。
+              </p>
+            </div>
+          ) : (
+            myCards.map((achievement, idx) => {
+              const cardInfo = AVAILABLE_CARDS.find(c => c.id === achievement.cardId) || AVAILABLE_CARDS[0];
+              return (
+                <div 
+                  key={achievement.id}
+                  style={{ animationDelay: `${idx * 100}ms` }}
+                  className={`group relative p-8 rounded-[32px] border ${cardInfo.border} bg-gradient-to-br ${cardInfo.color} shadow-sm hover:shadow-xl transition-all duration-500 hover:-translate-y-1 flex flex-col animate-in fade-in slide-in-from-bottom-4`}
+                >
+                  <div className="flex justify-between items-start mb-6">
+                    <div className="p-4 bg-white/60 backdrop-blur-md rounded-2xl shadow-sm group-hover:scale-110 transition-transform duration-500">
+                      {cardInfo.icon}
+                    </div>
+                    <div className="text-[10px] font-bold text-slate-400/60 uppercase tracking-widest">
+                      {achievement.createdAt ? new Date(achievement.createdAt.seconds * 1000).toLocaleDateString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit' }) : 'Pending'}
+                    </div>
+                  </div>
+                  <h3 className="text-lg font-black text-slate-800 mb-2">{cardInfo.title}</h3>
+                  <p className="text-xs text-slate-500/80 leading-relaxed font-medium">
+                    {cardInfo.description}
+                  </p>
+                  
+                  <div className="mt-8 flex items-center gap-2">
+                    <div className={`w-2 h-2 rounded-full ${cardInfo.accent.replace('text', 'bg')}`} />
+                    <span className={`text-[10px] font-black uppercase tracking-[0.2em] ${cardInfo.accent}`}>Collected</span>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </section>
+      </main>
+
+      {/* Modern FAB */}
+      <div className="fixed bottom-10 left-1/2 -translate-x-1/2 z-30">
+        <button 
+          onClick={() => setIsModalOpen(true)}
+          className="group relative flex items-center gap-4 bg-slate-900 text-white pl-6 pr-4 py-4 rounded-full shadow-[0_20px_50px_rgba(0,0,0,0.3)] hover:bg-black transition-all active:scale-95"
+        >
+          <span className="text-sm font-bold tracking-widest">新しい「できた！」</span>
+          <div className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center group-hover:rotate-90 transition-transform duration-500">
+            <Plus size={24} />
+          </div>
+        </button>
+      </div>
+
+      {/* Bottom Dock Navigation */}
+      <nav className="fixed bottom-0 left-0 w-full h-24 bg-white/60 backdrop-blur-xl border-t border-slate-50 flex items-center justify-around px-12 z-20">
+        <button className="flex flex-col items-center gap-1 text-slate-900">
+          <LayoutGrid size={22} strokeWidth={2.5} />
+          <span className="text-[9px] font-black uppercase tracking-tighter">Collection</span>
+        </button>
+        <div className="w-20" /> {/* Spacer */}
+        <button className="flex flex-col items-center gap-1 text-slate-300 hover:text-slate-500 transition-colors">
+          <Users size={22} strokeWidth={2.5} />
+          <span className="text-[9px] font-black uppercase tracking-tighter">Community</span>
+        </button>
+      </nav>
+
+      {/* High-End Selection Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center animate-in fade-in duration-300">
+          <div className="absolute inset-0 bg-[#2D3436]/40 backdrop-blur-md" onClick={() => setIsModalOpen(false)} />
+          <div className="relative w-full max-w-xl bg-white rounded-t-[50px] sm:rounded-[50px] p-10 shadow-2xl animate-in slide-in-from-bottom-20 duration-500">
+            <div className="w-16 h-1.5 bg-slate-100 rounded-full mx-auto mb-10 sm:hidden" />
+            
+            <header className="mb-10 text-center">
+              <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.4em] mb-3">Choice of the day</p>
+              <h3 className="text-3xl font-black text-slate-900">今日の私、最高。</h3>
+            </header>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-h-[55vh] overflow-y-auto pr-2 custom-scrollbar">
+              {AVAILABLE_CARDS.map((card) => (
+                <button
+                  key={card.id}
+                  onClick={() => addAchievement(card)}
+                  className={`group relative flex flex-col p-6 rounded-[32px] border ${card.border} bg-gradient-to-br ${card.color} text-left transition-all hover:scale-[1.02] active:scale-[0.98]`}
+                >
+                  <div className="flex justify-between items-start mb-4">
+                    <div className="p-3 bg-white/80 rounded-2xl shadow-sm group-hover:rotate-6 transition-transform">
+                      {card.icon}
+                    </div>
+                    <ArrowRight className="text-slate-300 group-hover:translate-x-1 transition-transform" size={16} />
+                  </div>
+                  <h4 className="font-black text-slate-800 text-sm mb-1">{card.title}</h4>
+                  <p className="text-[10px] text-slate-500 font-medium leading-relaxed">{card.description}</p>
+                </button>
+              ))}
+            </div>
+            
+            <button 
+              onClick={() => setIsModalOpen(false)}
+              className="w-full mt-10 text-slate-300 text-[10px] font-black tracking-[0.3em] uppercase hover:text-slate-500 transition-colors"
+            >
+              CLOSE
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Elegant Celebration Overlay */}
+      {celebration && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-6 animate-in zoom-in fade-in duration-500 backdrop-blur-[2px]">
+          <div className="bg-white/95 backdrop-blur-xl p-12 rounded-[50px] shadow-[0_50px_100px_rgba(0,0,0,0.1)] border border-slate-100 flex flex-col items-center max-w-sm w-full">
+            <div className="relative mb-8">
+               <div className="absolute inset-0 bg-yellow-200 blur-3xl opacity-30 animate-pulse" />
+               <div className="relative w-24 h-24 bg-gradient-to-tr from-orange-50 to-white rounded-full flex items-center justify-center text-5xl shadow-inner">
+                  {celebration.id === 'husband' ? '🕊️' : '✨'}
+               </div>
+            </div>
+            <CheckCircle2 className="text-green-400 mb-4" size={32} />
+            <h2 className="text-2xl font-black text-slate-900 mb-2">Beautiful Choice!</h2>
+            <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mb-6">New card collected</p>
+            <div className={`px-6 py-4 rounded-3xl border ${celebration.border} bg-gradient-to-br ${celebration.color} text-center`}>
+              <p className="text-sm font-black text-slate-800 leading-tight">「{celebration.title}」</p>
+            </div>
+            <p className="mt-8 text-[11px] text-slate-400 font-medium text-center leading-relaxed">
+              一つずつ、ブロックが外れていく。<br />
+              新しいあなたに出会えるのを、楽しみにしています。
+            </p>
+          </div>
+        </div>
+      )}
+
+      <style>{`
+        .custom-scrollbar::-webkit-scrollbar {
+          width: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+          background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+          background: #E2E8F0;
+          border-radius: 10px;
+        }
+      `}</style>
+    </div>
+  );
+};
+
+export default App;
